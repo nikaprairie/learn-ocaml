@@ -81,7 +81,7 @@ type _ request =
   | Static:
       string list -> string request
   | Version:
-      unit -> (string * int) request
+      unit -> (string * int * bool) request
   | Nonce:
       unit -> string request
   | Create_token:
@@ -139,7 +139,10 @@ type _ request =
 
   | Partition:
       teacher token * Exercise.id * string * int -> Partition.t request
-
+  | Ai_analysis:
+      'a token * Exercise.id * string -> string request
+  | Update_config:
+      teacher token * bool -> unit request
   | Invalid_request:
       string -> string request
     (** Only for server-side handling: bound to requests not matching any case

@@ -1,0 +1,13 @@
+{
+    "learnocaml_version" : "2",
+    "kind"               : "exercise",
+    "stars"              : 3,
+    "title"              : "Homework 7",
+    "short_description"  : "Suspensions and Infinite Streams",
+    "identifier"         : "hw7",
+    "authors"            : [],
+    "focus"              : [],
+    "requirements"       : [],
+    "forward_exercises"  : [],
+    "backward_exercises" : []
+  }

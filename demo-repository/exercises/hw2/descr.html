@@ -1,0 +1,144 @@
+<!-- COMPILED FROM A MARKDOWN FILE. DO NOT EDIT DIRECTLY. -->
+<hr>
+<h2>title: Homework 2</h2>
+<h2>Unary numbers</h2>
+<p>You are very familiar with numbers in base 10, but also perhaps with
+numbers in bases 2 (binary), 8 (octal), and 16 (hexadecimal). But how
+about numbers in... base 1?</p>
+<p>This base is called <em>unary</em> and essentially corresponds to &quot;tally
+marks&quot;. For example, the number ten is represented as <code>1111111111</code>,
+i.e. ten marks. This base is not particularly <em>practically</em> useful, but
+it is theoretically interesting as it is easy to define and manipulate
+numbers in this base.</p>
+<p>We can represent unary numbers in OCaml by defining a recursive type.</p>
+<pre><code>type nat = Z | S of nat
+</code></pre>
+<p>We call the type <code>nat</code> as this is only a representation of the <em>natural
+numbers</em>. These are the <em>nonnegative</em> integers. Examples:</p>
+<ul>
+<li>The number zero is represented as <code>Z</code></li>
+<li>The number five is represented as <code>S (S (S (S (S Z))))</code></li>
+<li>The number three is represented as <code>S (S (S Z))</code></li>
+</ul>
+<p>The number represented by a value of type <code>nat</code> corresponds to the count
+of <code>S</code> constructors appearing in that value. These are precisely the
+tally marks.</p>
+<p>This type definition looks <em>a lot</em> like a linked list: Recall the
+definition of lists:</p>
+<pre><code>type 'a mylist = Nil | Cons of 'a * 'a mylist
+</code></pre>
+<p>The difference, (besides renaming the constructors,) is that the <code>Cons</code>
+constructor takes an <em>element</em> together with the rest of the list. In
+other words, a value of type <code>nat</code> is like a list with no elements,
+whose length is used to represent a number.</p>
+<h3>Question 1 (20 points) {#question-1-20-points-}</h3>
+<p>Implement the functions:</p>
+<ul>
+<li><code>q1a_nat_of_int : int -&gt; nat</code>, to convert a native OCaml integer
+into its representation in unary, i.e. into a <code>nat</code>. (5 points) Your
+implementation must be tail-recursive, using an inner helper
+function with an additional parameter. The auto-grader does not
+verify whether your implementation is <strong>tail-recursive</strong>.</li>
+<li><code>q1b_int_of_nat : nat -&gt; int</code>, to convert a <code>nat</code> into a native
+OCaml integer. Again, your implementation must be
+<strong>tail-recursive</strong>. (5 points) The auto-grader does not verify
+whether your implementation is tail-recursive.</li>
+<li><code>q1c_add : nat -&gt; nat -&gt; nat</code>, to add two <code>nat</code> values together. (10
+points) Your implementation cannot convert the nats into ints,
+add the ints, and convert back! In fact, your implementation is
+forbidden from making any function calls whatsoever that are not
+recursive calls to <code>q1c_add</code>. Can you find both a tail-recursive
+and a non-tail-recursive solution?</li>
+</ul>
+<p>By the way, what list functions seen in class do these <code>nat</code> functions
+look like?</p>
+<h2>Manipulating mathematical expressions</h2>
+<p>Using a recursive type, we can represent mathematical expressions very
+easily. In the prelude, the type <code>exp</code> is defined, and represents
+expressions having at most one variable. Look at the definition, then
+take a look at the example below.</p>
+<p>We represent the expression <code>2x - x/3 + 10</code> as</p>
+<pre><code>Plus (
+  Plus (
+    Times (
+      Const 2.0,
+      Var
+    ),
+    Times (Const -1.0, Div (Var, Const 3.0))
+  ),
+  Const 10.0
+)
+</code></pre>
+<ul>
+<li>The constructor <code>Var</code> represents the variable <code>x</code> of the expression.</li>
+<li>The constructor <code>Const</code> represents a constant value (a float).</li>
+<li>The constructors <code>Plus</code>, <code>Times</code>, and <code>Div</code> represent addition,
+multiplication, and division, respectively.</li>
+</ul>
+<h3>Question 2 -- warm-up (3 points) {#question-2-warm-up-3-points-}</h3>
+<p>Our representation of expressions is extremely simple. It does not have
+any &quot;superfluous notation&quot; such as subtraction, which can be
+represented instead using addition with negation.</p>
+<p>Implement the functions:</p>
+<ul>
+<li><code>q2a_neg : exp -&gt; exp</code> which forms an expression representing the
+negation of the given expression. To do this, use multiplication
+(<code>Times</code>) with <code>-1.0</code> as in the example above.</li>
+<li><code>q2b_minus : exp -&gt; exp -&gt; exp</code> which takes two expressions and
+forms an expression representing the subtraction of the first
+expression by the second expression. To do this, use the <code>Plus</code> and
+constructor and the helper <code>q2a_neg</code> you defined.</li>
+<li><code>q2c_pow : exp -&gt; nat -&gt; exp</code> which takes an expression and a
+<code>nat</code>, and forms an expression representating the expression
+raised to the power of the <code>nat</code>. To do this, use the <code>Times</code> constructor.
+Note that the multiplication operation has to be associated to the
+right. E.g. the grader accepts <code>Times(e, Times(e, Const 1.))</code>,
+but not <code>Times(Times(Const 1., e), e)</code>.</li>
+</ul>
+<h3>Question 3 (12 points) {#question-3-12-points-}</h3>
+<p>Now that we have a way to represent expressions, we would like to
+evaluate them.</p>
+<p>Implement the function:</p>
+<ul>
+<li><code>eval : float -&gt; exp -&gt; float</code>, to evaluate an expression with a
+given value for the variable <code>x</code>. In other words, <code>eval 3.0 e</code>
+evaluates the expression <code>e</code> using the value <code>3.0</code> for the variable
+that appears in the expression.</li>
+</ul>
+<p>The idea is to recursively evaluate subexpressions, which will produce
+<code>float</code>s, and to then perform the corresponding arithmetical operation
+in OCaml. For example, to evaluate a <code>Plus</code> expression, evaluate the two
+subexpressions, giving two <code>float</code>s, and then add them together.</p>
+<h3>Question 4 (15 points) {#question-4-15-points-}</h3>
+<p>The type <code>exp</code> we have defined represents functions of a single
+variable. This means that we can apply what we know from calculus to
+compute the derivative of the function in a fully automatic way.</p>
+<p>You might have found yourself in a calculus class at some point, being
+asked to compute a derivate of some disgusting product of quotients of
+polynomials, and thought to yourself, &quot;Gosh, this is so tedious! All
+I'm doing is executing a bunch of rules manually, and hoping to not
+make any mistakes along the way!&quot;</p>
+<p>Well now you will have a computer program that executes those rules for
+you, and fortunately cannot make any mistakes along the way!</p>
+<p>Implement the function:</p>
+<ul>
+<li><code>q4_diff : exp -&gt; exp</code>, to symbolically compute the derivative of
+the given expression representing a single-variable function.</li>
+</ul>
+<p>For those of you who might not remember much from calculus class (and I
+don't blame you) here is a summary of the derivative rules you will
+need. I will write <code>D(e)</code> to mean &quot;the derivative of the expression <code>e</code>
+with respect to its variable <code>x</code>&quot;.</p>
+<ul>
+<li><code>D(e1 + e2)</code> = <code>D(e1) + D(e2)</code></li>
+<li><code>D(e1 * e2)</code> = <code>D(e1) * e2 + e1 * D(e2)</code> (product rule)</li>
+<li><code>D(x)</code> = <code>1</code></li>
+<li><code>D(a)</code> = <code>0</code> (<code>a</code> is a constant)</li>
+<li><code>D(e1 / e2)</code> = <code>(D(e1) * e2 - e1 * D(e2)) / (e2 * e2)</code></li>
+</ul>
+<p>Your implementation of <code>q4_diff</code> must follow these rules <strong>exactly and without doing any
+simplifications.</strong> That also means that when you write test cases for your implementation, you
+should not simplify anything.</p>
+<p>That means that the derivative of <code>x^2</code> isn't simply <code>2x</code> like you learned in calculus. Instead,
+<code>x^2</code> is represented as <code>Times (Var, Var)</code>, and we use the product rule to compute its derivative
+as <code>Plus (Times (Const 1.0, Var), Times (Var, Const 1.0))</code>.</p>

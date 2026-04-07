@@ -795,3 +795,23 @@ body {
   99%  { opacity: 0; transform: scale(2); z-index: 9999; }
   100% { opacity: 0; z-index: -9999; }
 }
+
+/* -------------------- Main Toolbar Fixes ------------------ */
+
+/* 1. Force all toolbar images to be the same small size and center them */
+#learnocaml-exo-toolbar > button > img {
+  height: 22px !important;
+  width: auto !important;
+  max-width: 30px !important;
+  display: block !important;
+  margin: 0 auto !important;
+}
+
+/* 2. Prevent the "AI Analysis" text from wrapping onto two lines */
+#learnocaml-exo-toolbar > button {
+  white-space: nowrap !important;
+}
+/* Cap off the right side of the final toolbar button (AI Analysis) */
+#learnocaml-exo-toolbar > button:last-of-type {
+  border-right: 1px solid #eee !important;
+}

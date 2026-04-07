@@ -95,7 +95,7 @@ type _ request =
   | Static:
       string list -> string request
   | Version:
-      unit -> (string * int) request
+      unit -> (string * int * bool) request
   | Nonce:
       unit -> string request
   | Create_token:
@@ -148,6 +148,11 @@ type _ request =
   | Partition:
       teacher token * Exercise.id * string * int -> Partition.t request
 
+  | Ai_analysis:
+      'a token * Exercise.id * string -> string request
+  | Update_config:
+      Token.t * bool -> unit request
+
   | Invalid_request:
       string -> string request
 
@@ -178,6 +183,8 @@ let supported_versions
   | Exercise_status (_, _)
   | Set_exercise_status (_, _)
   | Partition (_, _, _, _)
+  | Ai_analysis (_, _, _)
+  | Update_config (_, _) -> Compat.(Since (v "0.14"))
   | Invalid_request _ -> Compat.(Since (v "0.12"))
 
 let is_supported
@@ -221,7 +228,7 @@ module Conversions (Json: JSON_CODEC) = struct
       in
       match req with
       | Static _ -> str
-      | Version _ -> json J.(obj2 (req "version" string) (req "server_id" int))
+      | Version _ -> json J.(obj3 (req "version" string) (req "server_id" int) (req "enable_ai" bool))
       | Nonce _ -> json J.(obj1 (req "nonce" string))
       | Create_token _ ->
           json J.(obj1 (req "token" string)) +>
@@ -265,10 +272,12 @@ module Conversions (Json: JSON_CODEC) = struct
           json Exercise.Status.enc
       | Set_exercise_status _ ->
           json J.unit
+      | Update_config _ -> json J.unit
 
       | Partition _ ->
           json Partition.enc
-
+      | Ai_analysis _ ->
+          str
       | Invalid_request _ ->
           str
 
@@ -375,7 +384,10 @@ module Conversions (Json: JSON_CODEC) = struct
     | Partition (token, eid, fid, prof) ->
         get ~token
           ["partition"; eid; fid; string_of_int prof]
-
+    | Ai_analysis (token, id, code) ->
+        post ~token ["ai-analysis"; id] code
+    | Update_config (token, enable_ai) -> 
+        post ~token ["update-config"] (string_of_bool enable_ai)
     | Invalid_request s ->
         failwith ("Error request "^s)
 
@@ -523,7 +535,8 @@ module Server (Json: JSON_CODEC) (Rh: REQUEST_HANDLER) = struct
            | status ->
                Set_exercise_status (token, status) |> k
            | exception e -> Invalid_request (Printexc.to_string e) |> k)
-
+      | `POST body, ["ai-analysis"; id], Some token ->
+          Ai_analysis (token, id, body) |> k
       | `GET,
         ( ["index.html"]
           | ["exercise.html"]

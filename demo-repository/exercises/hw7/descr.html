@@ -1,0 +1,94 @@
+<!-- COMPILED FROM A MARKDOWN FILE. DO NOT EDIT DIRECTLY. -->
+<hr>
+<h2>title: &quot;Infinite streams&quot;</h2>
+<p>In this assignment, you'll do some exercises on a lazy, infinite sequence called a <em>stream.</em></p>
+<p>The model of lazy programming in this assignment uses a record type to define a <code>thunk</code>. That is, a
+value of type <code>A thunk</code> is a record with one field, called <code>force</code>, whose type is <code>unit -&gt; A</code>.
+Therefore, if <code>t : A thunk</code>, then <code>t.force ()</code> computes the (delayed) value of type <code>A</code>.</p>
+<h1>Section 1</h1>
+<h2>Question 1.1 (Warm-up): generating a stream with recursion, <code>repeat</code></h2>
+<p>Implement <code>repeat : 'a -&gt; 'a stream</code> that, given an input <code>x</code>, creates a stream <code>s</code> that repeats
+the input forever.</p>
+<p>You can use the function <code>take : int -&gt; 'a stream -&gt; 'a list</code>, provided in the prelude, to test
+your code, i.e., <code>take 5 (repeat 2)</code> should return you <code>[2; 2; 2; 2; 2]</code>.</p>
+<h2>Question 1.2 (Ordinary): <code>filter</code> as a recursive HOF on streams</h2>
+<p>Implement <code>filter : ('a -&gt; bool) -&gt; 'a stream -&gt; 'a stream</code> such that <code>filter p s</code> computes a
+stream consisting of all those elements of <code>s</code> that satisfy <code>p</code>.</p>
+<p>(Think: what happens if we call <code>filter (fun x &lt; 0) (repeat 2)</code>?)</p>
+<h2>Question 1.3 (Challenging): <code>lucas</code> as a recursive value</h2>
+<p>Recall the Lucas numbers <code>L(n)</code> from a much earlier homework exercise:</p>
+<ul>
+<li><code>l(0) = 2</code></li>
+<li><code>l(1) = 1</code></li>
+<li><code>l(n) = L(n-1) + L(n-2)</code></li>
+</ul>
+<p>Let <code>L(n)</code> be the <em>sequence</em> of Lucas numbers that begins at index <code>n</code>. Therefore,</p>
+<ul>
+<li><code>L(0) = 2, 1, 3,  4,  7, ...</code></li>
+<li><code>L(1) = 1, 3, 4,  7, 11, ...</code></li>
+<li>`L(2) = 3, 4, 7, 11, 18, ...</li>
+</ul>
+<p>Then notice that <code>L(2) = L(1) + L(0)</code>. That is, the sequence of Lucas numbers starting from index 2
+can be obtained by adding pointwise the corresponding sequences beginning at indices 1 and 0
+respectively. You can see this by looking at <code>L(0)</code>, <code>L(1)</code>, and <code>L(2)</code> column by column.</p>
+<p>In this problem, you need to make use of that observation in order to define directly the stream of
+Lucas numbers in terms of itself.
+You'll need to use the function <code>zip_with : ('a -&gt; 'b -&gt; 'c) -&gt; 'a stream -&gt; 'b stream -&gt; 'c stream</code> that combines two streams into one by applying a given function to corresponding pairs of
+elements from the two input streams. (Use <code>(+)</code> as the function in this case.)</p>
+<p>We have partially implemented the code for you, your job is to fix the heads and implement the
+tails of both streams.</p>
+<h2>Question 1.4 (Ordinary): use HOFs on streams to implement a HOF on streams</h2>
+<p>In this question, the goal is to implement the higher-order function
+<code>unfold : ('s -&gt; 'a * 's) -&gt; 's -&gt; 'a stream</code> that generates a stream from a given function and an
+initial state.</p>
+<p>The input function of type <code>'s -&gt; 'a * 's</code> transforms a <em>state,</em> of
+type <code>'s</code> -- it takes in a current state and outputs an updated state -- while also producing an
+output value, of type <code>'a</code>. The output values are collected into a stream as the state transforming
+function is iterated forever.</p>
+<p>To implement <code>unfold</code>, you must use a combination of the following higher-order functions, both of
+whose definitions are available in the prelude.</p>
+<ul>
+<li><code>map : ('a -&gt; 'b) -&gt; 'a stream -&gt; 'b stream</code>, which (as usual for functions with that name,)
+transforms all elements of a stream according to a given function.</li>
+<li><code>iterate : ('a -&gt; 'a) -&gt; 'a -&gt; 'a stream</code> -- try <code>take 10 (iterate (fun x -&gt; x + 1) 0)</code> in the
+toplevel to get a sense of what this function does.</li>
+</ul>
+<p><strong>Your <code>unfold</code> function must not be recursive.</strong></p>
+<p>Here's an example of using <code>unfold</code> to generate all the square integers:
+<code>unfold (fun n -&gt; (n*n, n+1)) 0</code></p>
+<p>The state is updated by incrementing, but the values emitted into the stream are all squared.</p>
+<p>Hint: to implement <code>unfold</code>, first generate a sequence of (value, state) pairs, and then drop the
+seeds.</p>
+<h2>Question 1.5:</h2>
+<p>Now that you have implemented <code>unfold</code>, use it to generate a stream of Lucas numbers. You must use <code>unfold</code>.</p>
+<h1>Section 2</h1>
+<p>The goal of this section is to tackle a famous problem first raised by Richard Hamming, a well
+known mathematician. The goal is to enumerate, in ascending order and with no repetitions, all
+positive integers with no prime factors other than 2, 3 or 5. One obvious way to do this is to test
+each integer, but it is very inefficient since as the integers get larger, fewer of them fit the
+requirement. In this homework, we will implement another way to solve this problem.</p>
+<h2>Question 2.1 (warm-up): use HOFs to define a stream transformation</h2>
+<p>Implement <code>scale : int stream -&gt; int -&gt; int stream</code> that multiplies every value of a stream by a
+constant. For example, if <code>ones</code> is an infinite stream of 1s, <code>scale ones 2</code> is an infinite stream
+of 2s. You should use the function <code>map : ('a -&gt; 'b) -&gt; 'a stream -&gt; 'b stream</code> given in the
+prelude. (Or, you can try to use <code>unfold</code> to do this!)</p>
+<h2>Question 2.2 (challenging): define a stream in terms of transformations of itself</h2>
+<p>For this problem, you'll need to use the function <code>merge : int stream -&gt; int stream -&gt; int stream</code>, provided in the prelude, that combines two ordered streams and produces an ordered stream
+free of duplicates containing the elements from the two streams.</p>
+<p>For example, <code>take 20 (merge pow2 pow3)</code> where</p>
+<ul>
+<li><code>take 10 pow2 : int list = [2; 4; 8; 16; 32; 64; 128; 256; 512; 1024]</code> -- <code>pow2</code> is all powers of 2, except <code>2^0</code>;</li>
+<li><code>take 10 pow3 : int list = [3; 9; 27; 81; 243; 729; 2187; 6561; 19683; 59049]</code> -- you get the picture;
+should return <code>[2; 3; 4; 8; 9; 16; 27; 32; 64; 81; 128; 243; 256; 512; 729; 1024; 2048; 2187; 4096; 6561]</code>.</li>
+</ul>
+<p>Now that we have the functions <code>scale</code> and <code>merge</code>, we have all the tools we need to answer the
+main question of this homework. Reminder: we want to enumerate, in ascending order with no
+repetitions, all positive integers with no prime factors other than 2, 3 or 5. In other words, we
+want to build an infinite stream of integers that fit this requirement.
+Let's name this stream <code>s</code>. Note that <code>s</code> has the following properties:</p>
+<ul>
+<li><code>s</code> contains and begins with 1, i.e., <code>s.head = 1</code></li>
+<li>the elements of <code>scale s 2</code>, <code>scale s 3</code>, and <code>scale s 5</code> are elements of <code>s</code></li>
+<li>these are all the elements of <code>s</code></li>
+</ul>
+<p>Using these properties, as well as the <code>scale</code> and <code>merge</code> functions, generate a stream that satisfies these requirements.</p>

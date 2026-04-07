@@ -1,0 +1,7 @@
+{
+  "learnocaml_version": "1",
+  "title": "Stateful Counter Generator",
+  "short_description": "Create a stateful generator using closures and mutable references.",
+  "stars": 2,
+  "kind": "exercise"
+}

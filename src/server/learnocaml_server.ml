@@ -9,6 +9,47 @@
 open Learnocaml_data
 open Learnocaml_store
 
+let anthropic_api_key = Sys.getenv_opt "LEARNOCAML_AI_API_KEY"
+let call_ai_api code_to_analyze =
+  let open Lwt.Infix in
+  (* Securely load the API key from the server environment *)
+  let api_key = try Sys.getenv "LEARNOCAML_AI_API_KEY" with Not_found -> "" in
+  
+  if api_key = "" then 
+    Lwt.return "Error: AI API key is not configured on the server."
+  else
+    let uri = Uri.of_string "https://api.openai.com/v1/chat/completions" in
+    let headers = Cohttp.Header.of_list [
+        ("Content-Type", "application/json");
+        ("Authorization", "Bearer " ^ api_key)
+      ] in
+    
+    (* Construct the prompt *)
+    let prompt = "You are an expert OCaml tutor. Analyze this student's code and provide brief, educational feedback. Do not just give the answer.\n\nCode:\n" ^ code_to_analyze in
+    
+    (* Build the JSON payload *)
+    let json_body = `O [
+        ("model", `String "gpt-3.5-turbo");
+        ("messages", `A [
+            `O [("role", `String "user"); ("content", `String prompt)]
+          ])
+      ] in
+    
+    let body_str = Ezjsonm.to_string json_body in
+    
+    (* Make the HTTP request to the AI *)
+    Cohttp_lwt_unix.Client.post ~headers ~body:(Cohttp_lwt.Body.of_string body_str) uri
+    >>= fun (_resp, body) ->
+    Cohttp_lwt.Body.to_string body >>= fun body_str ->
+    
+    (* Parse the JSON response to extract the text *)
+    try
+      let json = Ezjsonm.from_string body_str in
+      let message = Ezjsonm.find json ["choices"; "0"; "message"; "content"] in
+      Lwt.return (Ezjsonm.get_string message)
+    with _ ->
+      Lwt.return "Error: Could not parse the response from the AI."
+
 let port = ref 8080
 
 let cert_key_files = ref None
@@ -94,7 +135,7 @@ let disable_cache =
 let caching: type resp. resp Api.request -> caching = fun resp ->
   if disable_cache then Nocache else
   match resp with
-  | Api.Version () -> Shortcache (Some ["version"; "server_id"])
+  | Api.Version () -> Shortcache (Some ["version"; "server_id"; "enable_ai"])
   | Api.Static ("fonts"::_ | "icons"::_ | "js"::_::_::_ as p) -> Longcache p
   | Api.Static ("css"::_ | "js"::_ | _ as p) -> Shortcache (Some p)
 
@@ -104,6 +145,7 @@ let caching: type resp. resp Api.request -> caching = fun resp ->
   | Api.Lesson id -> Shortcache (Some ["lesson";id])
   | Api.Tutorial_index () -> Shortcache (Some ["tutorials"])
   | Api.Tutorial id -> Shortcache (Some ["tutorial";id])
+  | Api.Ai_analysis _ -> Nocache
 
   | _ -> Nocache
 
@@ -238,7 +280,7 @@ module Request_handler = struct
     = let module ServerData = Learnocaml_data.Server in
       fun conn config cache -> function
       | Api.Version () ->
-         respond_json cache (Api.version, config.ServerData.server_id)
+         respond_json cache (Api.version, config.Learnocaml_data.Server.server_id, config.Learnocaml_data.Server.enable_ai)
       | Api.Static path ->
          respond_static cache path
       | Api.Nonce () ->
@@ -505,6 +547,63 @@ module Request_handler = struct
            )
            (fun exn -> (`Not_found, Printexc.to_string exn))
 
+      | Api.Ai_analysis (_token, id, code) ->
+         (match anthropic_api_key with
+          | None ->
+              lwt_fail (`Internal_server_error, "AI API key is not configured on the server.")
+          | Some api_key ->
+              let uri = Uri.of_string "https://api.anthropic.com/v1/messages" in
+              
+              (* Set up the required Anthropic headers *)
+              let headers = Cohttp.Header.of_list [
+                "x-api-key", api_key;
+                "anthropic-version", "2023-06-01";
+                "content-type", "application/json";
+              ] in
+              
+              (* Build the prompt for the AI *)
+              (* 'code' now contains our bundled payload from the frontend! *)
+              let prompt = 
+                Printf.sprintf "You are an expert OCaml programming tutor. Please analyze the following student submission for the exercise '%s'.\n\nYou are provided with the exercise instructions, the student's code, and their latest auto-grader report. (Note: If the report says 'Click the Grade button', they haven't run the grader yet).\n\n%s\n\nProvide encouraging, helpful hints to fix any errors identified in the report or the code, but DO NOT provide the direct solution. Format your response in clean Markdown." id code 
+              in
+
+              Printf.eprintf "\n=== SENDING THIS EXACT PROMPT TO ANTHROPIC ===\n%s\n===============================================\n%!" prompt;
+              
+              (* Construct the JSON body. 
+                 Using %S safely escapes the OCaml string (including quotes and newlines) 
+                 so it is valid JSON. *)
+              let body_str = Printf.sprintf
+                {|{"model": "claude-haiku-4-5-20251001", "max_tokens": 1024, "messages": [{"role": "user", "content": %S}]}|}
+                prompt
+              in
+              let body = Cohttp_lwt.Body.of_string body_str in
+              
+              lwt_catch_fail (fun () ->
+                (* Send the POST request to Anthropic *)
+                Client.post ~headers ~body uri >>= fun (resp, response_body) ->
+                Cohttp_lwt.Body.to_string response_body >>= fun body_str ->
+                
+                (* Check if the request was successful *)
+                let status_code = Cohttp.Response.status resp |> Cohttp.Code.code_of_status in
+                if status_code >= 200 && status_code < 300 then
+                  lwt_ok @@ Response { contents = body_str;
+                                       content_type = "application/json";
+                                       caching = Nocache }
+                else begin
+                  (* Aggressively print the error to the Docker terminal *)
+                  Printf.eprintf "\n=== ANTHROPIC API ERROR ===\n%s\n===========================\n%!" body_str;
+                  lwt_fail (`Bad_request, "Anthropic rejected the request. Check your Docker terminal for details.")
+                end
+              )
+              (fun exn -> (`Internal_server_error, "Failed to contact AI provider: " ^ Printexc.to_string exn))
+         )
+      | Api.Update_config (token, enable_ai) ->
+          verify_teacher_token token >?= fun () ->
+          Learnocaml_store.Server.get () >>= fun current_config ->
+          let updated_config = { current_config with Learnocaml_data.Server.enable_ai } in
+          Learnocaml_store.Server.set updated_config >>= fun () ->
+          (* respond_json must return unit () to match the API definition *)
+          respond_json cache ()
       | Api.Invalid_request body ->
           lwt_fail (`Bad_request, body)
 

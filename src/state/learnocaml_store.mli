@@ -59,6 +59,7 @@ end
 
 module Server : sig
   val get : unit -> Server.config Lwt.t
+  val set : Learnocaml_data.Server.config -> unit Lwt.t
 end
 
 module Tutorial: sig

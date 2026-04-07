@@ -546,7 +546,7 @@ let upload_report server token ex solution report =
         (match server_version with
         | Some server_version -> Lwt.return server_version
         | None ->
-           fetch server (Api.Version ()) >|= fun (server_version, _todo) ->
+           fetch server (Api.Version ()) >|= fun (server_version, _todo, _) ->
            Api.Compat.v server_version) >|= fun server_version ->
         match Api.is_supported ~server:server_version req with
       | Ok () -> Ok server_version

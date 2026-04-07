@@ -31,3 +31,4 @@ val[@deprecated] fetch_lesson : string -> Lesson.t Lwt.t
 
 val[@deprecated] fetch_tutorial_index : unit -> Tutorial.Index.t Lwt.t
 val[@deprecated] fetch_tutorial : string -> Tutorial.t Lwt.t
+val fetch_ai_analysis : 'a token -> Exercise.id -> string -> string Lwt.t

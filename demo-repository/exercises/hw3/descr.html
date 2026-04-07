@@ -1,0 +1,133 @@
+<!-- COMPILED FROM A MARKDOWN FILE. DO NOT EDIT DIRECTLY. -->
+<h1>Homework 3: Church numerals</h1>
+<h2>Introduction:</h2>
+<p>In the last assignment, you worked with unary numbers represented with
+the following recursive type.</p>
+<p><code>type nat = Z | S of nat</code></p>
+<p>This defines a type <code>nat</code> according to the ways in which we <em>construct</em>
+values of this type: either we build a <code>nat</code> using the constant <code>Z</code> or
+we can build a new <code>nat</code> given an existing one by applying <code>S</code>.</p>
+<p>It is actually possible to define the natural numbers in the opposite
+way! Rather than defining <code>nat</code> according to how to <em>build</em> it, we can
+define it according to how we <em>use</em> it. Such a definition ends up taking
+the form of a <em>higher-order function</em>.</p>
+<p>To see the connection between these two ways of thinking, let's look at
+a general recursive function that operates on <code>nat</code>s. This function
+<em>uses</em> the input natural number by matching and recursing on it, and is
+supposed to compute something as output. Since we don't know what that
+output will be, we will leave placeholders <code>???</code>.</p>
+<pre><code class="language-ocaml">let rec process_nat (n : nat) =
+    match n with
+    | Z -&gt; ???
+    | S n' -&gt;
+        let r = process_nat n'
+        in ???
+</code></pre>
+<p>We will add one additional parameter for each placeholder; these extra
+parameters will be used to fill in the placeholders. But what types
+should these additional inputs have?</p>
+<ul>
+<li>Observation 1: The expressions we replace the placeholders with must
+have the same type. That's because they are both branches of the
+<code>match</code>-expression, and each branch must return the same type.</li>
+<li>Observation 2: The second placeholder needs to be able to access the
+result of the recursive call, <code>r</code>.</li>
+</ul>
+<p>For the first placeholder, we will add a parameter <code>z : 'b</code>. We will
+simply return it verbatim in the <code>Z</code> case. So <code>'b</code> will be the return
+type of <code>process_nat</code>. For the second placeholder, we will add a
+parameter called <code>s</code>. Given observation 2, we reckon that <code>s</code> must have
+a function type, so that we can pass the result of the recursive call to
+it. Therefore, the type of <code>s</code> must have the form <code>'b -&gt; ???</code>.</p>
+<p>Now from observation 1, we deduce that the return type of <code>s</code> must also
+be <code>'b</code> since it must compute a value that <code>process_nat</code> itself is going
+to return. This leads to the general function for processing a <code>nat</code>.</p>
+<pre><code class="language-ocaml">let rec process_nat (n : nat) (s : 'b -&gt; 'b) (z : 'b) : 'b =
+    match n with
+    | Z -&gt; z
+    | S n' -&gt; s (process_nat n' s z)
+</code></pre>
+<p>What this function does is that it applies its input function
+<code>s</code> <code>n</code> times to its input value <code>z</code>. The overall type of <code>process_nat</code> is <code>nat -&gt; ('b -&gt; 'b) -&gt; 'b -&gt; 'b</code>. Understood as a function of one input, given that arrows associate to the right, we can
+rewrite that type as
+<code>nat -&gt; (('b -&gt; 'b) -&gt; 'b -&gt; 'b)</code>. In other words, <code>process_nat</code> takes a
+<code>nat</code> as input, and computes a function of type <code>('b -&gt; 'b) -&gt; 'b -&gt; 'b</code>
+as output. (Note however that no meaningful computation takes place until
+every input is provided.)</p>
+<p>That polymorphic function type is precisely a way of representing a
+natural number as a higher-order function: the natural number N is a
+<em>function</em> taking as inputs an initial value <code>z : 'b</code> and a function
+<code>s : 'b -&gt; 'b</code>; it applies the function <code>s</code> N times to that initial <code>z</code>.
+We can define a type synonym for this polymorphic function type
+(provided in the prelude code):</p>
+<p><code>type 'b church = ('b -&gt; 'b) -&gt; 'b -&gt; 'b</code></p>
+<p>This type is called <code>church</code> because this notion of
+representing data as functions is attributed to the mathematician Alonzo
+Church. He was Alan Turing's PhD advisor in the 1930s and also invented
+an abstract, mathematical model of computing called the Lambda Calculus.
+Similarly to how mathematicians believe that sets can represent
+anything in mathematics, Church believed that functions can represent
+anything in mathematics.[^1] He encoded various mathematical structures
+while solely using functions, one of them being the natural numbers. The
+core of Lambda Calculus is what underlies functional programming. Here
+is, for example, the number five represented as a <em>church numeral</em>:</p>
+<p><code> let five : 'b church = fun s z -&gt; s (s (s (s (s z))))</code></p>
+<p>This function represents the number five because it applies the input
+function <code>s</code> five times.</p>
+<p>A <em>counting argument</em> also might help to see why the polymorphic type <code>('b -&gt; 'b) -&gt; 'b -&gt; 'b</code>
+represents a natural number. How many different values of the polymorphic type
+<code>('b -&gt; 'b) -&gt; 'b -&gt; 'b</code> are there?</p>
+<p>Since this is the type of a function, all the values of that type will have to look like
+<code>fun s z -&gt; ???</code>. What remains to see is how many different function bodies we could write.
+We must return something of the abstract type <code>'b</code>, so a candidate would be <code>z</code>, which has type
+<code>'b</code>. That gives us our first value, <code>fun s z -&gt; z</code>. Alternatively, we could try to use <code>s</code> to
+build the body of another value, <code>fun s z -&gt; s ???</code>. Since <code>s</code> is a function of type <code>'b -&gt; 'b</code>, we
+need to give it an argument. We could use <code>z</code>, giving <code>fun s z -&gt; s z</code>, or we could use <code>s</code> again,
+giving <code>fun s z -&gt; s (s ???)</code>. You might be able to see how, by induction, we'll have one value of
+type <code>('b -&gt; 'b) -&gt; 'b -&gt; 'b</code> for each natural number, determined by how many times we apply <code>s</code> in
+the body.</p>
+<p><strong>There are five functions you are required to implement in this
+homework, as usual, you should also provide test cases for each function.</strong>
+There are also some type checking quirks of OCaml that cause the type signatures to lose some elegance
+in the toplevel. Please ask if you encounter type errors that do not seem to make sense.</p>
+<p>The autograder is limited in what it can check, so it is possible that you pass all the tests
+without actually finding the correct solution.</p>
+<p><strong>None of the solutions to the problems in this homework use recursion or pattern-matching!</strong></p>
+<p><strong>If your solution uses recursion or pattern matching, then you did not find the correct solution.</strong></p>
+<h2>Question 1:</h2>
+<p>Implement the functions:</p>
+<ul>
+<li><code>to_int : int church -&gt; int </code>: to convert a church numeral into an
+integer. This function will be especially helpful to you in
+debugging your solutions to the next problems. Note the input is of
+type int church and not 'b church. This is sadly due to technical
+reasons and a design choice in the OCAML type checker. You should,
+however, not be too confused by this type.</li>
+<li><code>is_zero : 'b church -&gt; bool </code>: to check if a church numeral is the zero
+representation in church numeral. <strong>You cannot use the <code>to_int</code> function.</strong>
+(Sadly, the autograder cannot verify this!)
+Think about how you implemented the previous function and how you can
+adapt for this case. <em>Hint</em>: choose wisely the values to use for s and z to the church numeral
+to get the result in one line.</li>
+<li><code>add : 'b church -&gt; 'b church -&gt; 'b church</code>: to add two church
+numerals together. Your solution must use <em>only</em> the inputs of <code>add</code>
+-- it cannot make any recursive calls, or call any other functions.
+<em>Hint 1</em>: your solution will fit on one line. <em>Hint 2</em>: the idea of
+the algorithm is the same as adding the unary <code>nat</code>s from HW2, i.e.
+we want to replace the &quot;zero&quot; of the first number with the
+other number.</li>
+</ul>
+<h2>Question 2:</h2>
+<p>Implement the functions:</p>
+<ul>
+<li><code>mult : 'b church -&gt; 'b church -&gt; 'b church</code>: to multiply two church
+numerals together. Your solution must use only the inputs of <code>mult</code>
+-- it cannot make any recursive calls, or call any other functions.
+Again as a <em>hint</em>, your solution will fit on one line.</li>
+<li><code>int_pow_church (x : int) (n : 'b church) : int</code>:
+this will be a function that takes an <code>int</code> and a <code>'b church</code> and
+outputs an <code>int</code> which value is x raised to the power of n.
+For instance, <code>int_pow_church 2 two</code> should evaluate to <code>4</code>.</li>
+</ul>
+<hr>
+<p>[^1]: Interestingly, they were <em>both</em> right!</p>

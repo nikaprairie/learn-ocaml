@@ -17,14 +17,16 @@ open Learnocaml_config
 
 module H = Tyxml_js.Html
 
+let last_ai_analysis = ref None
+
 let init_tabs, select_tab =
-  mk_tab_handlers "text"  [ "toplevel" ; "report" ; "editor"; "meta" ]
+  mk_tab_handlers "text"  [ "toplevel" ; "report" ; "ai"; "editor"; "meta" ]
 
 let check_if_need_refresh has_server =
   if has_server then
     let local_server_id = Learnocaml_local_storage.(retrieve server_id) in
     retrieve @@ Learnocaml_api.Version ()
-    >|= (fun (_, server_id) ->
+    >|= (fun (_, server_id, _) ->
     if local_server_id <> server_id then
       let title = [%i "WARNING: You have an older grader version than the server"]
       and ok_label = [%i "Refresh the page"]
@@ -41,7 +43,22 @@ let get_grade =
   fun ?callback ?timeout exercise ->
     get_worker () >>= fun worker_js_file ->
     Grading_jsoo.get_grade ~worker_js_file ?callback ?timeout exercise
+let last_ai_analysis = ref None
 
+let display_ai_analysis analysis_text =
+  last_ai_analysis := Some analysis_text;
+  try
+    let ai_container = find_component "learnocaml-exo-tab-ai" in
+    let open Tyxml_js.Html5 in
+    Manip.replaceChildren ai_container [
+      h2 [txt "AI Feedback Report"] ;
+      p [txt analysis_text] ;
+      hr () ;
+      p ~a:[a_style "font-style: italic; color: #666;"] 
+        [txt "Note: This is a static placeholder for the upcoming AI integration."]
+    ]
+  with Not_found ->
+    Firebug.console##log (Js.string "ERROR: learnocaml-exo-tab-ai container not found in HTML!")
 let display_report exo report =
   let score, _failed = Report.result report in
   let report_button = find_component "learnocaml-exo-button-report" in
@@ -72,6 +89,13 @@ let display_report exo report =
     (Format.asprintf "%a" Report.(output_html ~bare: true) report) ;
   grade
 
+let display_ai_analysis analysis_text =
+  let ai_container = find_component "learnocaml-exo-tab-ai" in
+  let open Tyxml_js.Html5 in
+  Manip.replaceChildren ai_container [
+    h2 [txt [%i"AI Analysis"]] ;
+    p [txt analysis_text]
+  ]
 module Exercise_link =
   struct
     let exercise_link ?(cl = []) id content =
@@ -92,6 +116,24 @@ let make_readonly () =
   alert ~title:[%i"TIME'S UP"]
     [%i"The deadline for this exercise has expired. Any changes you make \
         from now on will remain local only."]
+let ai_button =
+  Tyxml_js.Html.button
+    ~a:[Tyxml_js.Html.a_id "learnocaml-exo-button-ai"]
+    [Tyxml_js.Html.img ~src:"/icons/icon_reload_light.svg" ~alt:"AI Analysis" ();
+     Tyxml_js.Html.span ~a:[Tyxml_js.Html.a_class ["label"]] [Tyxml_js.Html.txt "AI Analysis"]]
+
+(* Add the AI Analysis tab button *)
+let ai_tab_button =
+  Tyxml_js.Html.button
+    ~a:[Tyxml_js.Html.a_id "learnocaml-exo-button-ai"]
+    [Tyxml_js.Html.txt "AI Analysis"]
+
+(* Add the AI Analysis tab content *)
+let ai_tab_content =
+  Tyxml_js.Html.div
+    ~a:[Tyxml_js.Html.a_id "learnocaml-exo-tab-ai"]
+    [Tyxml_js.Html.h2 [Tyxml_js.Html.txt "AI Analysis"];
+     Tyxml_js.Html.p [Tyxml_js.Html.txt "This is the AI Analysis tab."]]
 
 let () =
   run_async_with_log @@ fun () ->
@@ -99,7 +141,7 @@ let () =
   Learnocaml_local_storage.init ();
   Server_caller.request (Learnocaml_api.Version ()) >>=
     (function
-     | Ok (_, server_id) -> Learnocaml_local_storage.(store server_id) server_id; Lwt.return_true
+     | Ok (_, server_id, _) -> Learnocaml_local_storage.(store server_id) server_id; Lwt.return_true
      | Error _ -> Lwt.return_false) >>= fun has_server ->
   let token = get_token ~has_server ()
   in
@@ -141,7 +183,6 @@ let () =
     if not r then Lwt.fail_with [%i"error in prelude"] else
     Learnocaml_toplevel.load ~print_outcome:false top "module Prepare = struct end;;" >>= fun r ->
     if not r then Lwt.fail_with [%i"error in prelude"] else
-    (* TODO: maybe remove Prelude, Prepare modules from the env ? *)
     Learnocaml_toplevel.set_checking_environment top >>= fun () ->
     Lwt.return () in
   let toplevel_launch =
@@ -298,17 +339,116 @@ let () =
         Ace.focus ace ;
         typecheck true
   end ;
-  (* Small but cross-compatible hack (tested with Firefox-ESR, Chromium, Safari)
-   * that reuses part of this commit:
-   * https://github.com/pfitaxel/learn-ocaml/commit/15780b5b7c91689a26cfeaf33f3ed2cdb3a5e801
-   * For details on this event, see:
-   * https://developer.mozilla.org/en-US/docs/Web/API/WindowEventHandlers/onbeforeunload#example
-   *
-   * Ideally, we might have wanted to use a variant of [Dom.handler]
-   * that is compatible with "unbeforeunload".
-   * For further discussion on this issue, see:
-   * https://github.com/ocaml-sf/learn-ocaml/issues/467
-   *)
+  (* ---- Native AI Analysis Button ---- *)
+  begin toolbar_button
+    ~icon: "ai" [%i"AI Analysis"] @@ fun () ->
+        let code = Ace.get_contents ace in
+        
+        let exercise_id = 
+          match ex_meta.Exercise.Meta.id with
+          | Some id -> id
+          | None -> "unknown"
+        in
+        
+        let get_tab_text id =
+          let doc = Js_of_ocaml.Dom_html.document in
+          let el_opt = doc##getElementById (Js_of_ocaml.Js.string id) in
+          Js_of_ocaml.Js.Opt.case el_opt
+            (fun () -> "")
+            (fun el -> Js_of_ocaml.Js.to_string (Js_of_ocaml.Js.Unsafe.get el (Js_of_ocaml.Js.string "innerText")))
+        in
+        
+        let description_text = get_tab_text "learnocaml-exo-tab-text" in
+        let report_text = get_tab_text "learnocaml-exo-tab-report" in
+        
+        let bundled_payload = 
+          "=== EXERCISE DESCRIPTION ===\n" ^ description_text ^ 
+          "\n\n=== STUDENT CODE ===\n" ^ code ^ 
+          "\n\n=== AUTO-GRADER REPORT ===\n" ^ report_text 
+        in
+
+        let update_ai_tab html_content =
+          let doc = Js_of_ocaml.Dom_html.document in
+          Js_of_ocaml.Js.Opt.iter (doc##getElementById (Js_of_ocaml.Js.string "learnocaml-exo-tab-ai")) (fun tab ->
+            tab##.innerHTML := Js_of_ocaml.Js.string html_content
+          );
+          Js_of_ocaml.Js.Opt.iter (doc##getElementById (Js_of_ocaml.Js.string "learnocaml-exo-button-ai")) (fun btn ->
+            btn##click
+          )
+        in
+        
+        (* Helper to trigger the native full-screen loading overlay *)
+        let set_loading_screen is_loading =
+          let doc = Js_of_ocaml.Dom_html.document in
+          Js_of_ocaml.Js.Opt.iter (doc##getElementById (Js_of_ocaml.Js.string "learnocaml-exo-loading")) (fun el ->
+            let state = if is_loading then "loading-layer loading" else "loading-layer loaded" in
+            el##.className := Js_of_ocaml.Js.string state
+          )
+        in
+        
+        (* 1. Turn the loading screen on! *)
+        set_loading_screen true;
+        
+        Lwt.catch (fun () ->
+          token >>= fun token_opt ->
+          match token_opt with
+          | None ->
+              (* Make sure to turn the loading screen off if we hit an error *)
+              set_loading_screen false;
+              update_ai_tab "<div style='padding: 20px; color: red;'><b>Error:</b> You must be logged in to use AI Analysis.</div>";
+              Lwt.return_unit
+          | Some actual_token ->
+              Server_caller.fetch_ai_analysis actual_token exercise_id bundled_payload
+              >>= fun raw_json_string ->
+              
+              let parsed_json = Js._JSON##parse (Js.string raw_json_string) in
+              let content_array = Js.Unsafe.get parsed_json (Js.string "content") in
+              let first_item = Js.array_get content_array 0 in
+              let ai_text_js = Js.Unsafe.get first_item (Js.string "text") in
+              
+              (* Bulletproof JS Renderer call with built-in fallback/error handling *)
+              let render_markdown_js = Js.Unsafe.js_expr "
+                (function(text) {
+                   try {
+                     if (typeof marked !== 'undefined') {
+                       // Try the modern API first
+                       if (typeof marked.parse === 'function') return marked.parse(text);
+                       // Fallback for older versions of marked
+                       return marked(text);
+                     } else {
+                       return '<div style=\"color: red;\"><b>Renderer Error:</b> marked.js is not loaded. Ensure the script tag is in static/exercise.html</div><br><pre>' + text + '</pre>';
+                     }
+                   } catch (e) {
+                     return '<div style=\"color: red;\"><b>Parse Error:</b> ' + e.message + '</div><br><pre>' + text + '</pre>';
+                   }
+                })
+              " in
+              
+              let html_from_js = Js.Unsafe.fun_call render_markdown_js [| Js.Unsafe.inject ai_text_js |] in
+              
+              (* Wrap it in a styled container that matches the learn-ocaml look *)
+              let formatted_html = 
+                "<div class='learnocaml-content' style='padding: 20px; overflow-y: auto; height: 100%; line-height: 1.6; font-size: 15px;'>" 
+                ^ (Js.to_string html_from_js) ^ 
+                "</div>" 
+              in
+              
+              (* 2. Turn the loading screen off and show the results! *)
+              set_loading_screen false;
+              update_ai_tab formatted_html;
+              Lwt.return_unit
+        )
+        (fun exn ->
+           (* 3. Turn the loading screen off if the API crashes! *)
+           set_loading_screen false;
+           let err_msg = match exn with
+             | Server_caller.Cannot_fetch msg -> msg
+             | _ -> Printexc.to_string exn
+           in
+           update_ai_tab ("<div style='padding: 20px; color: red;'><b>Failed to get analysis:</b><br>" ^ err_msg ^ "</div>");
+           Lwt.return_unit
+        )
+  end ;
   let prompt_before_unload () : unit =
     Js.Unsafe.js_expr "window.onbeforeunload = function(e) {e.preventDefault(); return false;}" in
   let resume_before_unload () : unit =
@@ -317,7 +457,6 @@ let () =
     Ace.register_sync_observer ace (fun sync ->
         if not sync then prompt_before_unload ()
         else resume_before_unload ()) in
-  (* ---- return -------------------------------------------------------- *)
   toplevel_launch >>= fun _ ->
   typecheck false >>= fun () ->
   hide_loading ~id:"learnocaml-exo-loading" () ;

@@ -50,6 +50,11 @@ let sanitise_path prefix subpath =
   in
   String.concat Filename.dir_sep (prefix :: resolve [] subpath)
 
+let write_static_file path contents =
+  let path = String.split_on_char '/' path in
+  let full_path = sanitise_path !static_dir path in
+  Lwt_io.(with_file ~mode: Output full_path @@ fun oc -> write oc contents)
+
 let read_static_file path enc =
   let path = String.split_on_char '/' path in
   get_from_file enc (sanitise_path !static_dir path)
@@ -154,6 +159,9 @@ module Server = struct
            Lwt.return @@ Server.build_config Server.empty_preconfig
         | e -> raise e
       )
+  let set config =
+    let json_str = Json_codec.encode Server.config_enc config in
+    write_static_file Learnocaml_index.server_config_path json_str
 end
 
 module Tutorial = struct

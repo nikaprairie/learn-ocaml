@@ -1,0 +1,13 @@
+{
+  "learnocaml_version" : "2",
+  "kind"               : "exercise",
+  "stars"              : 2,
+  "title"              : "Homework 3",
+  "short_description"  : "Church Numerals",
+  "identifier"         : "hw3",
+  "authors"            : [],
+  "focus"              : [],
+  "requirements"       : [],
+  "forward_exercises"  : [],
+  "backward_exercises" : []
+}

@@ -1,0 +1,21 @@
+<div style="text-align: center; margin: 20px 0;">
+  <img src="/static/demo/files/OCaml.png" alt="OCaml Logo" width="150"> 
+</div>
+
+<p>
+  In this problem set, you will explore stateful functions in OCaml by building generators. A generator uses internal mutable state (like <code>ref</code>) to remember where it left off, producing a new value each time it is called.
+</p>
+
+<h2>The Task</h2>
+
+<h3>Part 1: Infinite Streams</h3>
+<p>
+  Implement a function <code>make_nats : unit -> int infinite_stream</code>. 
+  Each time the resulting stream is called, it should return the next natural number, starting from <code>0</code>.
+</p>
+
+<h3>Part 2: Finite Streams</h3>
+<p>
+  Implement a function <code>make_list_gen : 'a list -> 'a finite_stream</code>.
+  It should take a list and return a generator. Each call to the generator should return <code>Some x</code> for the next element in the list. Once the list is exhausted, it should return <code>None</code> for all subsequent calls.
+</p>

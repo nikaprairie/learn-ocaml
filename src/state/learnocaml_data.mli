@@ -136,6 +136,7 @@ module Server : sig
   type config = {
     secret : string option; (* maybe a secret *)
     server_id : int; (* random integer generated each building time *)
+    enable_ai : bool; (* whether AI features are enabled *)
   }
 
   val build_config : preconfig -> config

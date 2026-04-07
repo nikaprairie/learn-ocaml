@@ -16,6 +16,8 @@ open Learnocaml_common
 module H = Tyxml_js.Html5
 module ES = Exercise.Status
 
+let ai_toggle_id = "ai-features-toggle"
+
 let filter_input input_id list_id apply_fun =
   let input_field =
     H.input ~a:[
@@ -918,6 +920,17 @@ let rec teacher_tab token _select _params () =
   in
   let apply_changes () =
     Lwt.async @@ fun () ->
+    let ai_checkbox = 
+      match Manip.by_id ai_toggle_id with
+      | Some el -> Tyxml_js.To_dom.of_element el |> Dom_html.CoerceTo.input |> Js.Opt.to_option
+      | None -> None
+    in
+    (* 2. Define the variable 'ai_enabled' based on the checkbox state *)
+    let ai_enabled = match ai_checkbox with
+      | Some cb -> Js.to_bool cb##.checked
+      | None -> false 
+    in
+    
     let changes_map =
       SMap.merge (fun id st0 -> function
           | None -> None
@@ -948,9 +961,10 @@ let rec teacher_tab token _select _params () =
        retrieve
          (Learnocaml_api.Set_exercise_status (token, changes)))
     >>= fun () ->
+    retrieve (Learnocaml_api.Update_config (token, ai_enabled))
+    >>= fun () ->
     (if students_changes = [] then Lwt.return () else
-       retrieve
-         (Learnocaml_api.Set_students_list (token, students_changes)))
+       retrieve (Learnocaml_api.Set_students_list (token, students_changes)))
     >>= fun () ->
     (* Reload the full tab: a bit more costly, but safer & simpler *)
     teacher_tab token _select _params () >|=
@@ -971,6 +985,16 @@ let rec teacher_tab token _select _params () =
   let actions_div =
     H.div ~a:[H.a_id "teacher_menubar"] [
       status_text_div;
+      H.div ~a:[H.a_class ["ai-toggle-container"]] [
+        H.label [
+          H.input ~a:[
+            H.a_input_type `Checkbox;
+            H.a_id ai_toggle_id;
+            (* We will set the 'checked' state in the next step *)
+          ] ();
+          H.txt " Enable AI Features";
+        ];
+      ];
       H.button ~a:[
         H.a_id "button_apply";
         (* H.a_disabled (); *)
@@ -1353,9 +1377,24 @@ let rec teacher_tab token _select _params () =
       List.fold_left (fun m st -> Token.Map.add st.Student.token st m)
         Token.Map.empty students
   in
+  
+  let fetch_config =
+  retrieve (Learnocaml_api.Version ())
+  >|= fun (_version, _server_id, enable_ai) -> (* Now matching 3 values is valid *)
+  let ai_checkbox = 
+    match Manip.by_id ai_toggle_id with
+    | Some el -> 
+        let dom_el = Tyxml_js.To_dom.of_element el in
+        Js.Opt.case (Dom_html.CoerceTo.input dom_el)
+          (fun () -> failwith "AI toggle is not an input element")
+          (fun i -> i)
+    | None -> failwith "AI toggle checkbox not found in DOM"
+  in
+  ai_checkbox##.checked := Js.bool enable_ai
+in
   let content_div = find_component "learnocaml-main-content" in
   Manip.appendChild content_div div;
-  Lwt.join [fetch_exercises; fetch_stats; fetch_students] >>= fun () ->
+  Lwt.join [fetch_exercises; fetch_stats; fetch_students; fetch_config] >>= fun () ->
   exercises_index :=
     Exercise.Index.map_exercises (fun id meta ->
         let st = get_status id in

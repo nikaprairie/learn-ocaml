@@ -122,3 +122,6 @@ let fetch_tutorial_index () =
 
 let fetch_tutorial id =
   request_exn (Learnocaml_api.Tutorial id)
+
+let fetch_ai_analysis token id code =
+  request_exn (Learnocaml_api.Ai_analysis (token, id, code))

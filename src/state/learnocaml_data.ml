@@ -389,6 +389,7 @@ module Server = struct
   type config = {
     secret : string option;
     server_id : int;
+    enable_ai : bool;
   }
 
   let build_config (preconf : preconfig) : config =
@@ -399,12 +400,19 @@ module Server = struct
     {
       secret;
       server_id;
+      enable_ai = false;
     }
 
   let config_enc =
-    J.conv (fun (c : config) -> (c.secret,c.server_id))
-           (fun (secret,server_id) : config -> {secret; server_id}) @@
-      J.obj2 (J.opt "secret" J.string) (J.req "server_id" J.int)
+    J.conv 
+      (fun (c : config) -> (c.secret, c.server_id, c.enable_ai)) (* Extract 3 fields *)
+      (fun (secret, server_id, enable_ai) : config -> 
+         {secret; server_id; enable_ai}) (* Inject 3 fields *)
+      @@
+      J.obj3 (* Changed from obj2 to obj3 *)
+        (J.opt "secret" J.string) 
+        (J.req "server_id" J.int)
+        (J.dft "enable_ai" J.bool false) (* Use dft (default) for backward compatibility *)
 end
 
 module Exercise = struct
