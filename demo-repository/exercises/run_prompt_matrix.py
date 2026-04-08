@@ -1,8 +1,10 @@
 import anthropic
 import os
+from dotenv import load_dotenv
 
 # 1. Insert your actual API key here
-client = anthropic.Anthropic(api_key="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") 
+anthropic_key = os.getenv("ANTHROPIC_API_KEY")  # Make sure to set this in your .env file
+client = anthropic.Anthropic(api_key=anthropic_key) 
 
 # 2. Define the 4 Prompts (From ocaml_prompt_variations.md)
 prompts = [
